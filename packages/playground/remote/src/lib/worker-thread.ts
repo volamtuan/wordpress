@@ -220,6 +220,7 @@ try {
 		'sqlite.zip'
 	);
 
+	const knownRemoteAssetPaths = new Set<string>();
 	const requestHandler = await bootWordPress({
 		siteUrl: setURLScope(wordPressSiteUrl, scope).toString(),
 		createPhpRuntime,
@@ -250,6 +251,9 @@ try {
 					'wp_http_fetch.php': transportFetch,
 				},
 			},
+		},
+		isKnownRemoteAssetPath(wpRelativePath) {
+			return knownRemoteAssetPaths.has(wpRelativePath);
 		},
 	});
 	apiEndpoint.__internal_setRequestHandler(requestHandler);
@@ -299,6 +303,15 @@ try {
 		} catch (e) {
 			logger.warn(`Failed to fetch remote asset paths from ${listUrl}`);
 		}
+	}
+
+	if (primaryPhp.isFile(remoteAssetListPath)) {
+		const remoteAssetPaths = primaryPhp
+			.readFileAsText(remoteAssetListPath)
+			.split('\n');
+		remoteAssetPaths.forEach((wpRelativePath) =>
+			knownRemoteAssetPaths.add(joinPaths('/', wpRelativePath))
+		);
 	}
 
 	setApiReady();

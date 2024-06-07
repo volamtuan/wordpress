@@ -83,6 +83,12 @@ export interface BootOptions {
 	 * ```
 	 */
 	createFiles?: FileTree;
+
+	/**
+	 * Answers whether the given path is a known remote asset path
+	 * for a minified WP build.
+	 */
+	isKnownRemoteAssetPath?: (wpRelativePath: string) => boolean;
 }
 
 /**
@@ -169,6 +175,7 @@ export async function bootWordPress(options: BootOptions) {
 		documentRoot: options.documentRoot || '/wordpress',
 		absoluteUrl: options.siteUrl,
 		rewriteRules: wordPressRewriteRules,
+		isKnownRemoteAssetPath: options.isKnownRemoteAssetPath,
 	});
 
 	const php = await requestHandler.getPrimaryPhp();
@@ -190,12 +197,12 @@ export async function bootWordPress(options: BootOptions) {
 	php.defineConstant('WP_HOME', options.siteUrl);
 	php.defineConstant('WP_SITEURL', options.siteUrl);
 
-	// @TODO Assert WordPress core files are in place
-
 	// Run "before database" hooks to mount/copy more files in
 	if (options.hooks?.beforeDatabaseSetup) {
 		await options.hooks.beforeDatabaseSetup(php);
 	}
+
+	// @TODO Assert WordPress core files are in place
 
 	if (options.sqliteIntegrationPluginZip) {
 		await preloadSqliteIntegration(
