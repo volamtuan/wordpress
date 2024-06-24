@@ -12,8 +12,7 @@ describe.each(SupportedPHPVersions)(
 	(phpVersion) => {
 		let php: PHP;
 		let handler: PHPRequestHandler;
-		// TODO: Improve name
-		let testIsKnownRemoteAsset: (_: string) => boolean = () => false;
+		let isKnownRemoteAssetForTest: (_: string) => boolean = () => false;
 		beforeEach(async () => {
 			handler = new PHPRequestHandler({
 				documentRoot: '/',
@@ -21,7 +20,7 @@ describe.each(SupportedPHPVersions)(
 					new PHP(await loadNodeRuntime(phpVersion)),
 				maxPhpInstances: 1,
 				isKnownRemoteAssetPath: (wpRelativePath: string) => {
-					return testIsKnownRemoteAsset(wpRelativePath);
+					return isKnownRemoteAssetForTest(wpRelativePath);
 				},
 			});
 			php = await handler.getPrimaryPhp();
@@ -129,7 +128,7 @@ describe.each(SupportedPHPVersions)(
 		});
 
 		it('should yield x-file-type=static when a static file is not found and is listed as a remote asset', async () => {
-			testIsKnownRemoteAsset = (p: string) => p === '/index.html';
+			isKnownRemoteAssetForTest = (p: string) => p === '/index.html';
 			const response = await handler.request({
 				url: '/index.html',
 			});
@@ -145,7 +144,7 @@ describe.each(SupportedPHPVersions)(
 		});
 
 		it('should not yield x-file-type=static when a static file is not found and is not listed as a remote asset', async () => {
-			testIsKnownRemoteAsset = () => false;
+			isKnownRemoteAssetForTest = () => false;
 			const response = await handler.request({
 				url: '/index.html',
 			});
