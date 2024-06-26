@@ -353,14 +353,12 @@ export class PHPRequestHandler {
 
 			// We can only satisfy requests for directories with a default file
 			// so let's first resolve to a default path when available.
-			const defaultFilePath = ['index.php', 'index.html']
-				.map((defaultFilename) => joinPaths(fsPath, defaultFilename))
-				.find((possibleDefaultPath) =>
-					primaryPhp.isFile(possibleDefaultPath)
-				);
-
-			if (defaultFilePath) {
-				fsPath = defaultFilePath;
+			for (const possibleIndexFile of ['index.php', 'index.html']) {
+				const possibleIndexPath = joinPaths(fsPath, possibleIndexFile);
+				if (primaryPhp.isFile(possibleIndexPath)) {
+					fsPath = possibleIndexPath;
+					break;
+				}
 			}
 		}
 
