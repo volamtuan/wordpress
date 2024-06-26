@@ -35,7 +35,7 @@ import transportFetch from './playground-mu-plugin/playground-includes/wp_http_f
 import transportDummy from './playground-mu-plugin/playground-includes/wp_http_dummy.php?raw';
 /** @ts-ignore */
 import playgroundWebMuPlugin from './playground-mu-plugin/0-playground.php?raw';
-import { PHPWorker } from '@php-wasm/universal';
+import { PHPResponse, PHPWorker } from '@php-wasm/universal';
 import {
 	bootWordPress,
 	getLoadedWordPressVersion,
@@ -252,8 +252,26 @@ try {
 				},
 			},
 		},
-		isKnownRemoteAssetPath(wpRelativePath) {
-			return knownRemoteAssetPaths.has(wpRelativePath);
+		getFileNotFoundAction(relativeUri: string) {
+			if (knownRemoteAssetPaths.has(relativeUri)) {
+				// This path is listed as a remote asset. Mark it as a static file
+				// so the service worker knows it can issue a real fetch() to the server.
+				return {
+					type: 'response',
+					response: new PHPResponse(
+						404,
+						{ 'x-file-type': ['static'] },
+						new TextEncoder().encode('404 File not found')
+					),
+				};
+			} else {
+				// Delegate unresolved requests to WordPress. This makes WP magic possible,
+				// like pretty permalinks and dynamically generated sitemaps.
+				return {
+					type: 'internal-redirect',
+					uri: '/index.php',
+				};
+			}
 		},
 	});
 	apiEndpoint.__internal_setRequestHandler(requestHandler);

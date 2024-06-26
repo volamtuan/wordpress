@@ -1,4 +1,6 @@
 import {
+	FileNotFoundAction,
+	FileNotFoundGetActionCallback,
 	FileTree,
 	PHP,
 	PHPProcessManager,
@@ -85,10 +87,10 @@ export interface BootOptions {
 	createFiles?: FileTree;
 
 	/**
-	 * Answers whether the given path is a known remote asset path
-	 * for a minified WP build.
+	 * A callback that decides how to handle a file-not-found condition for a
+	 * given request URI.
 	 */
-	isKnownRemoteAssetPath?: (wpRelativePath: string) => boolean;
+	getFileNotFoundAction?: FileNotFoundGetActionCallback;
 }
 
 /**
@@ -175,7 +177,9 @@ export async function bootWordPress(options: BootOptions) {
 		documentRoot: options.documentRoot || '/wordpress',
 		absoluteUrl: options.siteUrl,
 		rewriteRules: wordPressRewriteRules,
-		isKnownRemoteAssetPath: options.isKnownRemoteAssetPath,
+		getFileNotFoundAction:
+			options.getFileNotFoundAction ??
+			defaultWordPressFileNotFoundActionCallBack,
 	});
 
 	const php = await requestHandler.getPrimaryPhp();
@@ -262,4 +266,11 @@ async function installWordPress(php: PHP) {
 				},
 			})
 	);
+}
+
+function defaultWordPressFileNotFoundActionCallBack(): FileNotFoundAction {
+	return {
+		type: 'internal-redirect',
+		uri: '/index.php',
+	};
 }

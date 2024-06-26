@@ -23,6 +23,25 @@ export type RewriteRule = {
 	replacement: string;
 };
 
+export type FileNotFoundToResponse = {
+	type: 'response';
+	response: PHPResponse;
+};
+export type FileNotFoundToInternalRedirect = {
+	type: 'internal-redirect';
+	uri: string;
+};
+export type FileNotFoundTo404 = { type: '404' };
+
+export type FileNotFoundAction =
+	| FileNotFoundToResponse
+	| FileNotFoundToInternalRedirect
+	| FileNotFoundTo404;
+
+export type FileNotFoundGetActionCallback = (
+	relativePath: string
+) => FileNotFoundAction;
+
 interface BaseConfiguration {
 	/**
 	 * The directory in the PHP filesystem where the server will look
@@ -39,12 +58,11 @@ interface BaseConfiguration {
 	 */
 	rewriteRules?: RewriteRule[];
 
-	// TODO: Can we reduce coupling between the request handler and WP?
 	/**
-	 * Answers whether the given path is a known remote asset path
-	 * for a minified WP build.
+	 * A callback that decides how to handle a file-not-found condition for a
+	 * given request URI.
 	 */
-	isKnownRemoteAssetPath?: (wpRelativePath: string) => boolean;
+	getFileNotFoundAction?: FileNotFoundGetActionCallback;
 }
 
 export type PHPRequestHandlerFactoryArgs = PHPFactoryOptions & {
@@ -144,8 +162,9 @@ export class PHPRequestHandler {
 	#cookieStore: HttpCookieStore;
 	rewriteRules: RewriteRule[];
 	processManager: PHPProcessManager;
-	// TODO: Can we reduce coupling between the request handler and WP?
-	isKnownRemoteAssetPath: (wpRelativePath: string) => boolean = () => false;
+	getFileNotFoundAction: FileNotFoundGetActionCallback = () => ({
+		type: '404',
+	});
 
 	/**
 	 * The request handler needs to decide whether to serve a static asset or
@@ -204,8 +223,8 @@ export class PHPRequestHandler {
 		].join('');
 		this.rewriteRules = rewriteRules;
 
-		if (config.isKnownRemoteAssetPath) {
-			this.isKnownRemoteAssetPath = config.isKnownRemoteAssetPath;
+		if (config.getFileNotFoundAction) {
+			this.getFileNotFoundAction = config.getFileNotFoundAction;
 		}
 	}
 
@@ -330,19 +349,22 @@ export class PHPRequestHandler {
 			// to the next directory up.
 			//
 			// Example:
-			// For a request to "/wp-admin", the relative link "edit.php"
-			// resolves to "/edit.php" rather than "/wp-admin/edit.php".
+			// For an index page served for URI "/settings", we naturally expect
+			// links to be relative to "/settings", but without the trailing
+			// slash, a relative link "edit.php" resolves to "/edit.php"
+			// rather than "/settings/edit.php".
 			//
-			// This is correct behavior for the browser:
+			// This treatment of relative links is correct behavior for the browser:
 			// https://www.rfc-editor.org/rfc/rfc3986#section-5.2.3
 			//
-			// But the intent for `/wp-admin/index.php` is that its relative
-			// URIs are relative to `/wp-admin/`.
+			// But user intent for `/settings/index.php` is that its relative
+			// URIs are relative to `/settings/`. So we redirect to add a
+			// trailing slash to directory URIs to meet this expecatation.
 			//
-			// In fact, WordPress also redirects like this when given a chance.
-			// - https://github.com/WordPress/wordpress-develop/blob/b6a3b9c7d1ce33cbeca6f95871a26c48141e524b/src/wp-includes/canonical.php#L696
-			// - https://github.com/WordPress/wordpress-develop/blob/b6a3b9c7d1ce33cbeca6f95871a26c48141e524b/src/wp-includes/canonical.php#L1036-L1045
-			// - https://github.com/WordPress/wordpress-develop/blob/b6a3b9c7d1ce33cbeca6f95871a26c48141e524b/src/wp-includes/link-template.php#L3558
+			// This behavior is also necessary for WordPress to function properly.
+			// Otherwise, when viewing the WP admin dashboard at `/wp-admin`,
+			// links to other admin pages like `edit.php` will incorrectly
+			// resolve to `/edit.php` rather than `/wp-admin/edit.php`.
 			if (!fsPath.endsWith('/')) {
 				return new PHPResponse(
 					301,
@@ -362,8 +384,23 @@ export class PHPRequestHandler {
 			}
 		}
 
-		if (fsPath.endsWith('.php')) {
-			if (primaryPhp.isFile(fsPath)) {
+		if (!primaryPhp.isFile(fsPath)) {
+			const fileNotFoundAction = this.getFileNotFoundAction(
+				normalizedRequestedPath
+			);
+			switch (fileNotFoundAction.type) {
+				case 'response':
+					return fileNotFoundAction.response;
+				case 'internal-redirect':
+					fsPath = joinPaths(this.#DOCROOT, fileNotFoundAction.uri);
+					break;
+				case '404':
+					return PHPResponse.forHttpCode(404);
+			}
+		}
+
+		if (primaryPhp.isFile(fsPath)) {
+			if (fsPath.endsWith('.php')) {
 				const effectiveRequest: PHPRequest = {
 					...request,
 					url: joinPaths(this.#ABSOLUTE_URL, fsPath),
@@ -372,34 +409,12 @@ export class PHPRequestHandler {
 					effectiveRequest,
 					requestedUrl
 				);
+			} else {
+				return this.#serveStaticFile(primaryPhp, fsPath);
 			}
 		} else {
-			if (primaryPhp.isFile(fsPath)) {
-				return this.#serveStaticFile(primaryPhp, fsPath);
-			} else if (
-				// Make sure fsPath doesn't describe any other entity on the filesystem
-				!primaryPhp.fileExists(fsPath) &&
-				this.isKnownRemoteAssetPath(normalizedRequestedPath)
-			) {
-				// This path is listed as a remote asset. Mark it as a static file
-				// so the service worker knows it can issue a real fetch() to the server.
-				return new PHPResponse(
-					404,
-					{ 'x-file-type': ['static'] },
-					new TextEncoder().encode('404 File not found')
-				);
-			}
+			return PHPResponse.forHttpCode(404);
 		}
-
-		// TODO: Can we adjust this default to reduce coupling between the request handler and WP?
-		// Delegate unresolved requests to WordPress. This makes WP magic possible,
-		// like pretty permalinks and dynamically generated sitemaps.
-		const wpDefaultPath = joinPaths(this.#DOCROOT, 'index.php');
-		const effectiveRequest: PHPRequest = {
-			...request,
-			url: joinPaths(this.#ABSOLUTE_URL, wpDefaultPath),
-		};
-		return this.#spawnPHPAndDispatchRequest(effectiveRequest, requestedUrl);
 	}
 
 	/**
