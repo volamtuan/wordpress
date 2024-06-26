@@ -925,12 +925,7 @@ export class PHP implements Disposable {
 
 	/** @inheritDoc */
 	isFile(path: string): boolean {
-		if (!this.fileExists(path)) {
-			return false;
-		}
-		return this[__private__dont__use].FS.isFile(
-			this[__private__dont__use].FS.lookupPath(path).node.mode
-		);
+		return FSHelpers.isFile(this[__private__dont__use].FS, path);
 	}
 
 	/** @inheritDoc */
