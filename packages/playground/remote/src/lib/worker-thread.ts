@@ -38,7 +38,7 @@ import playgroundWebMuPlugin from './playground-mu-plugin/0-playground.php?raw';
 import { PHPResponse, PHPWorker } from '@php-wasm/universal';
 import {
 	bootWordPress,
-	defaultWordPressFileNotFoundActionCallBack,
+	getFileNotFoundActionForWordPress,
 	getLoadedWordPressVersion,
 } from '@wp-playground/wordpress';
 import { wpVersionToStaticAssetsDirectory } from '@wp-playground/wordpress-builds';
@@ -266,7 +266,7 @@ try {
 					),
 				};
 			} else {
-				return defaultWordPressFileNotFoundActionCallBack(relativeUri);
+				return getFileNotFoundActionForWordPress(relativeUri);
 			}
 		},
 	});

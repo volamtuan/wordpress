@@ -178,8 +178,7 @@ export async function bootWordPress(options: BootOptions) {
 		absoluteUrl: options.siteUrl,
 		rewriteRules: wordPressRewriteRules,
 		getFileNotFoundAction:
-			options.getFileNotFoundAction ??
-			defaultWordPressFileNotFoundActionCallBack,
+			options.getFileNotFoundAction ?? getFileNotFoundActionForWordPress,
 	});
 
 	const php = await requestHandler.getPrimaryPhp();
@@ -268,7 +267,7 @@ async function installWordPress(php: PHP) {
 	);
 }
 
-export function defaultWordPressFileNotFoundActionCallBack(
+export function getFileNotFoundActionForWordPress(
 	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- maintain consistent FileNotFoundGetActionCallback signature
 	relativeUri: string
 ): FileNotFoundAction {

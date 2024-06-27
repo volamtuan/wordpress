@@ -1,6 +1,6 @@
 import { RecommendedPHPVersion } from '@wp-playground/common';
 // eslint-disable-next-line @nx/enforce-module-boundaries -- ignore test-related interdependencies so we can test.
-import { defaultWordPressFileNotFoundActionCallBack } from '@wp-playground/wordpress';
+import { getFileNotFoundActionForWordPress } from '@wp-playground/wordpress';
 import { loadNodeRuntime } from '..';
 import {
 	FileNotFoundGetActionCallback,
@@ -427,8 +427,7 @@ describe.each(SupportedPHPVersions)(
 
 		describe('WordPress requests', () => {
 			beforeEach(() => {
-				getFileNotFoundActionTest =
-					defaultWordPressFileNotFoundActionCallBack;
+				getFileNotFoundActionTest = getFileNotFoundActionForWordPress;
 			});
 			it('should delegate request for non-existent PHP file to /index.php with query args', async () => {
 				php.writeFile(
