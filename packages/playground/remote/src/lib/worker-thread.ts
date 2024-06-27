@@ -38,6 +38,7 @@ import playgroundWebMuPlugin from './playground-mu-plugin/0-playground.php?raw';
 import { PHPResponse, PHPWorker } from '@php-wasm/universal';
 import {
 	bootWordPress,
+	defaultWordPressFileNotFoundActionCallBack,
 	getLoadedWordPressVersion,
 } from '@wp-playground/wordpress';
 import { wpVersionToStaticAssetsDirectory } from '@wp-playground/wordpress-builds';
@@ -265,12 +266,7 @@ try {
 					),
 				};
 			} else {
-				// Delegate unresolved requests to WordPress. This makes WP magic possible,
-				// like pretty permalinks and dynamically generated sitemaps.
-				return {
-					type: 'internal-redirect',
-					uri: '/index.php',
-				};
+				return defaultWordPressFileNotFoundActionCallBack(relativeUri);
 			}
 		},
 	});

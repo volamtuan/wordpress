@@ -268,7 +268,12 @@ async function installWordPress(php: PHP) {
 	);
 }
 
-function defaultWordPressFileNotFoundActionCallBack(): FileNotFoundAction {
+export function defaultWordPressFileNotFoundActionCallBack(
+	// eslint-disable-next-line @typescript-eslint/no-unused-vars -- maintain consistent FileNotFoundGetActionCallback signature
+	relativeUri: string
+): FileNotFoundAction {
+	// Delegate unresolved requests to WordPress. This makes WP magic possible,
+	// like pretty permalinks and dynamically generated sitemaps.
 	return {
 		type: 'internal-redirect',
 		uri: '/index.php',
