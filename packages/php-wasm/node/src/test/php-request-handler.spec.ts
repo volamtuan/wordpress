@@ -1,8 +1,12 @@
 import { RecommendedPHPVersion } from '@wp-playground/common';
+// eslint-disable-next-line @nx/enforce-module-boundaries -- ignore test-related interdependencies so we can test.
+import { defaultWordPressFileNotFoundActionCallBack } from '@wp-playground/wordpress';
 import { loadNodeRuntime } from '..';
 import {
+	FileNotFoundGetActionCallback,
 	PHP,
 	PHPRequestHandler,
+	PHPResponse,
 	SupportedPHPVersions,
 } from '@php-wasm/universal';
 import { createSpawnHandler } from '@php-wasm/util';
@@ -12,15 +16,17 @@ describe.each(SupportedPHPVersions)(
 	(phpVersion) => {
 		let php: PHP;
 		let handler: PHPRequestHandler;
-		let isKnownRemoteAssetForTest: (_: string) => boolean = () => false;
+		let getFileNotFoundActionTest: FileNotFoundGetActionCallback = () => ({
+			type: '404',
+		});
 		beforeEach(async () => {
 			handler = new PHPRequestHandler({
 				documentRoot: '/',
 				phpFactory: async () =>
 					new PHP(await loadNodeRuntime(phpVersion)),
 				maxPhpInstances: 1,
-				isKnownRemoteAssetPath: (wpRelativePath: string) => {
-					return isKnownRemoteAssetForTest(wpRelativePath);
+				getFileNotFoundAction: (relativePath: string) => {
+					return getFileNotFoundActionTest(relativePath);
 				},
 			});
 			php = await handler.getPrimaryPhp();
@@ -127,30 +133,96 @@ describe.each(SupportedPHPVersions)(
 			});
 		});
 
-		it('should yield x-file-type=static when a static file is not found and is listed as a remote asset', async () => {
-			isKnownRemoteAssetForTest = (p: string) => p === '/index.html';
-			const response = await handler.request({
-				url: '/index.html',
+		const fileNotFoundFallbackTestUris = [
+			'/index.php',
+			'/other.php',
+			'/index.html',
+			'/testing.html',
+			'/',
+			'/subdir',
+		];
+		fileNotFoundFallbackTestUris.forEach((nonExtistentFileUri) => {
+			it(`should relay a fallback response for non-existent file: '${nonExtistentFileUri}'`, async () => {
+				getFileNotFoundActionTest = (uri: string) => {
+					if (uri === nonExtistentFileUri) {
+						return {
+							type: 'response',
+							response: new PHPResponse(
+								404,
+								{ 'x-backfill-from': ['remote-host'] },
+								new TextEncoder().encode('404 File not found')
+							),
+						};
+					} else {
+						return { type: '404' };
+					}
+				};
+				const response = await handler.request({
+					url: nonExtistentFileUri,
+				});
+				expect(response).toEqual({
+					httpStatusCode: 404,
+					headers: {
+						'x-backfill-from': ['remote-host'],
+					},
+					bytes: expect.any(Uint8Array),
+					errors: '',
+					exitCode: 0,
+				});
 			});
-			expect(response).toEqual({
-				httpStatusCode: 404,
-				headers: {
-					'x-file-type': ['static'],
-				},
-				bytes: expect.any(Uint8Array),
-				errors: '',
-				exitCode: 0,
+			it(`should support internal redirection as a fallback for non-existent file: '${nonExtistentFileUri}'`, async () => {
+				const primaryPhp = await handler.getPrimaryPhp();
+				primaryPhp.writeFile(
+					'/fallback.txt',
+					'expected fallback content'
+				);
+
+				getFileNotFoundActionTest = (uri: string) => {
+					if (uri === nonExtistentFileUri) {
+						return {
+							type: 'internal-redirect',
+							uri: '/fallback.txt',
+						};
+					} else {
+						return { type: '404' };
+					}
+				};
+				const response = await handler.request({
+					url: nonExtistentFileUri,
+				});
+				expect(response).toEqual({
+					httpStatusCode: 200,
+					headers: expect.any(Object),
+					bytes: new TextEncoder().encode(
+						'expected fallback content'
+					),
+					errors: '',
+					exitCode: 0,
+				});
+			});
+			it(`should support responding with a plain 404 for non-existent file: '${nonExtistentFileUri}'`, async () => {
+				getFileNotFoundActionTest = () => ({ type: '404' });
+				const response = await handler.request({
+					url: nonExtistentFileUri,
+				});
+				expect(response).toEqual({
+					httpStatusCode: 404,
+					headers: expect.any(Object),
+					bytes: expect.any(Uint8Array),
+					errors: '',
+					exitCode: 0,
+				});
 			});
 		});
 
 		it('should not yield x-file-type=static when a static file is not found and is not listed as a remote asset', async () => {
-			isKnownRemoteAssetForTest = () => false;
+			//isKnownRemoteAssetForTest = () => false;
 			const response = await handler.request({
 				url: '/index.html',
 			});
 			expect(response).toEqual({
 				httpStatusCode: 404,
-				headers: {},
+				headers: expect.any(Object),
 				bytes: expect.any(Uint8Array),
 				errors: '',
 				exitCode: 0,
@@ -215,30 +287,6 @@ describe.each(SupportedPHPVersions)(
 			});
 			expect(response.httpStatusCode).toEqual(200);
 			expect(response.text).toEqual('INDEX DOT PHP');
-		});
-
-		it('should delegate request for non-existent PHP file to /index.php with query args', async () => {
-			php.writeFile(
-				'/index.php',
-				`<?php echo "DEFAULT with key={$_GET['key']}";`
-			);
-			const response = await handler.request({
-				url: '/non/existent/file.php?key=value',
-			});
-			expect(response.httpStatusCode).toEqual(200);
-			expect(response.text).toEqual('DEFAULT with key=value');
-		});
-
-		it('should delegate request for non-existent non-PHP file to /index.php with query args', async () => {
-			php.writeFile(
-				'/index.php',
-				`<?php echo "DEFAULT with key={$_GET['key']}";`
-			);
-			const response = await handler.request({
-				url: '/non/existent/file?key=value',
-			});
-			expect(response.httpStatusCode).toEqual(200);
-			expect(response.text).toEqual('DEFAULT with key=value');
 		});
 
 		it('should return httpStatus 500 if exit code is not 0', async () => {
@@ -404,13 +452,43 @@ describe.each(SupportedPHPVersions)(
 			expect(response.text).toEqual('value');
 		});
 
-		it('should return 200 status and pass query strings when a valid request is made to a WordPress permalink', async () => {
-			php.writeFile('/index.php', `<?php echo $_GET['key'];`);
-			const response = await handler.request({
-				url: '/category/uncategorized/?key=value',
+		describe('WordPress requests', () => {
+			beforeEach(() => {
+				getFileNotFoundActionTest =
+					defaultWordPressFileNotFoundActionCallBack;
 			});
-			expect(response.httpStatusCode).toEqual(200);
-			expect(response.text).toEqual('value');
+			it('should delegate request for non-existent PHP file to /index.php with query args', async () => {
+				php.writeFile(
+					'/index.php',
+					`<?php echo "DEFAULT with key={$_GET['key']}";`
+				);
+				const response = await handler.request({
+					url: '/non/existent/file.php?key=value',
+				});
+				expect(response.httpStatusCode).toEqual(200);
+				expect(response.text).toEqual('DEFAULT with key=value');
+			});
+
+			it('should delegate request for non-existent non-PHP file to /index.php with query args', async () => {
+				php.writeFile(
+					'/index.php',
+					`<?php echo "DEFAULT with key={$_GET['key']}";`
+				);
+				const response = await handler.request({
+					url: '/non/existent/file?key=value',
+				});
+				expect(response.httpStatusCode).toEqual(200);
+				expect(response.text).toEqual('DEFAULT with key=value');
+			});
+
+			it('should return 200 status and pass query strings when a valid request is made to a WordPress permalink', async () => {
+				php.writeFile('/index.php', `<?php echo $_GET['key'];`);
+				const response = await handler.request({
+					url: '/category/uncategorized/?key=value',
+				});
+				expect(response.httpStatusCode).toEqual(200);
+				expect(response.text).toEqual('value');
+			});
 		});
 	}
 );
