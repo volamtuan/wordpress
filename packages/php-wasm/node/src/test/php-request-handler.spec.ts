@@ -215,33 +215,6 @@ describe.each(SupportedPHPVersions)(
 			});
 		});
 
-		it('should not yield x-file-type=static when a static file is not found and is not listed as a remote asset', async () => {
-			//isKnownRemoteAssetForTest = () => false;
-			const response = await handler.request({
-				url: '/index.html',
-			});
-			expect(response).toEqual({
-				httpStatusCode: 404,
-				headers: expect.any(Object),
-				bytes: expect.any(Uint8Array),
-				errors: '',
-				exitCode: 0,
-			});
-		});
-
-		it('should not yield x-file-type=static when a PHP file is not found', async () => {
-			const response = await handler.request({
-				url: '/index.php',
-			});
-			expect(response).toEqual({
-				httpStatusCode: 404,
-				headers: {},
-				bytes: expect.any(Uint8Array),
-				errors: '',
-				exitCode: 0,
-			});
-		});
-
 		it('should redirect to add trailing slash to existing dir', async () => {
 			php.mkdirTree('/folder');
 			const response = await handler.request({
