@@ -16,9 +16,10 @@ describe.each(SupportedPHPVersions)(
 	(phpVersion) => {
 		let php: PHP;
 		let handler: PHPRequestHandler;
-		let getFileNotFoundActionTest: FileNotFoundGetActionCallback = () => ({
-			type: '404',
-		});
+		let getFileNotFoundActionForTest: FileNotFoundGetActionCallback =
+			() => ({
+				type: '404',
+			});
 		beforeEach(async () => {
 			handler = new PHPRequestHandler({
 				documentRoot: '/',
@@ -26,7 +27,7 @@ describe.each(SupportedPHPVersions)(
 					new PHP(await loadNodeRuntime(phpVersion)),
 				maxPhpInstances: 1,
 				getFileNotFoundAction: (relativePath: string) => {
-					return getFileNotFoundActionTest(relativePath);
+					return getFileNotFoundActionForTest(relativePath);
 				},
 			});
 			php = await handler.getPrimaryPhp();
@@ -143,7 +144,7 @@ describe.each(SupportedPHPVersions)(
 		];
 		fileNotFoundFallbackTestUris.forEach((nonExtistentFileUri) => {
 			it(`should relay a fallback response for non-existent file: '${nonExtistentFileUri}'`, async () => {
-				getFileNotFoundActionTest = (uri: string) => {
+				getFileNotFoundActionForTest = (uri: string) => {
 					if (uri === nonExtistentFileUri) {
 						return {
 							type: 'response',
@@ -177,7 +178,7 @@ describe.each(SupportedPHPVersions)(
 					'expected fallback content'
 				);
 
-				getFileNotFoundActionTest = (uri: string) => {
+				getFileNotFoundActionForTest = (uri: string) => {
 					if (uri === nonExtistentFileUri) {
 						return {
 							type: 'internal-redirect',
@@ -201,7 +202,7 @@ describe.each(SupportedPHPVersions)(
 				});
 			});
 			it(`should support responding with a plain 404 for non-existent file: '${nonExtistentFileUri}'`, async () => {
-				getFileNotFoundActionTest = () => ({ type: '404' });
+				getFileNotFoundActionForTest = () => ({ type: '404' });
 				const response = await handler.request({
 					url: nonExtistentFileUri,
 				});
@@ -427,7 +428,8 @@ describe.each(SupportedPHPVersions)(
 
 		describe('WordPress requests', () => {
 			beforeEach(() => {
-				getFileNotFoundActionTest = getFileNotFoundActionForWordPress;
+				getFileNotFoundActionForTest =
+					getFileNotFoundActionForWordPress;
 			});
 			it('should delegate request for non-existent PHP file to /index.php with query args', async () => {
 				php.writeFile(
