@@ -396,6 +396,14 @@ export class PHPRequestHandler {
 					break;
 				case '404':
 					return PHPResponse.forHttpCode(404);
+				default:
+					throw new Error(
+						'Unsupported file-not-found action type: ' +
+							// Cast because TS asserts the remaining type is `never`
+							`'${
+								(fileNotFoundAction as FileNotFoundAction).type
+							}'`
+					);
 			}
 		}
 
