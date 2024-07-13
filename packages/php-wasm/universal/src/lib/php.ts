@@ -923,8 +923,13 @@ export class PHP implements Disposable {
 		return FSHelpers.isDir(this[__private__dont__use].FS, path);
 	}
 
-	/** @inheritDoc */
-	isFile(path: string): boolean {
+	/**
+	 * Checks if a file exists in the PHP filesystem.
+	 *
+	 * @param  path – The path to check.
+	 * @returns True if the path is a file, false otherwise.
+	 */
+	isFile(path: string) {
 		return FSHelpers.isFile(this[__private__dont__use].FS, path);
 	}
 
