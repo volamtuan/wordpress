@@ -150,7 +150,7 @@ describe.each(SupportedPHPVersions)(
 							type: 'response',
 							response: new PHPResponse(
 								404,
-								{ 'x-file-type': ['static'] },
+								{ 'x-backfill-from': ['remote-host'] },
 								new TextEncoder().encode('404 File not found')
 							),
 						};
@@ -164,7 +164,7 @@ describe.each(SupportedPHPVersions)(
 				expect(response).toEqual({
 					httpStatusCode: 404,
 					headers: {
-						'x-file-type': ['static'],
+						'x-backfill-from': ['remote-host'],
 					},
 					bytes: expect.any(Uint8Array),
 					errors: '',

@@ -261,7 +261,13 @@ try {
 					type: 'response',
 					response: new PHPResponse(
 						404,
-						{ 'x-file-type': ['static'] },
+						{
+							'x-backfill-from': ['remote-host'],
+							// Include x-file-type header so remote asset
+							// retrieval continues to work for clients
+							// running a prior service worker version.
+							'x-file-type': ['static'],
+						},
 						new TextEncoder().encode('404 File not found')
 					),
 				};
