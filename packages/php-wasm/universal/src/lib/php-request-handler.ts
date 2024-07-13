@@ -162,9 +162,7 @@ export class PHPRequestHandler {
 	#cookieStore: HttpCookieStore;
 	rewriteRules: RewriteRule[];
 	processManager: PHPProcessManager;
-	getFileNotFoundAction: FileNotFoundGetActionCallback = () => ({
-		type: '404',
-	});
+	getFileNotFoundAction: FileNotFoundGetActionCallback;
 
 	/**
 	 * The request handler needs to decide whether to serve a static asset or
@@ -182,6 +180,7 @@ export class PHPRequestHandler {
 			documentRoot = '/www/',
 			absoluteUrl = typeof location === 'object' ? location?.href : '',
 			rewriteRules = [],
+			getFileNotFoundAction = () => ({ type: '404' }),
 		} = config;
 		if ('processManager' in config) {
 			this.processManager = config.processManager;
@@ -222,10 +221,7 @@ export class PHPRequestHandler {
 			this.#PATHNAME,
 		].join('');
 		this.rewriteRules = rewriteRules;
-
-		if (config.getFileNotFoundAction) {
-			this.getFileNotFoundAction = config.getFileNotFoundAction;
-		}
+		this.getFileNotFoundAction = getFileNotFoundAction;
 	}
 
 	async getPrimaryPhp() {
@@ -399,7 +395,7 @@ export class PHPRequestHandler {
 				default:
 					throw new Error(
 						'Unsupported file-not-found action type: ' +
-							// Cast because TS asserts the remaining type is `never`
+							// Cast because TS asserts the remaining possibility is `never`
 							`'${
 								(fileNotFoundAction as FileNotFoundAction).type
 							}'`
